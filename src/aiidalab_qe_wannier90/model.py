@@ -37,6 +37,12 @@ class Wannier90ConfigurationSettingsModel(PanelModel, HasInputStructure):
     protocol = tl.Unicode(allow_none=True)
     electronic_type = tl.Unicode(allow_none=True)
 
+    @tl.observe('electronic_type')
+    def _on_electronic_type_change(self, _):
+        # Otherwise the blockers are only checked when the plugin is selected, and
+        # switching to an insulator afterwards would not block the submission
+        self.update_blockers()
+
     def _check_blockers(self):
         if self.electronic_type == 'insulator':
             return [
