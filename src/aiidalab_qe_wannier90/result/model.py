@@ -18,9 +18,9 @@ class Wannier90ResultsModel(ResultsModel):
     _this_process_label = 'QeAppWannier90BandsWorkChain'
 
     def fetch_result(self):
-        root = self.process
-        self.structure = root.outputs.wannier90.pw_bands.primitive_structure
-        bands_outputs = root.outputs.wannier90.wannier90_bands
+        outputs = self._get_child_outputs()
+        self.structure = outputs.pw_bands.primitive_structure
+        bands_outputs = outputs.wannier90_bands
         self.bands_distance = bands_outputs.bands_distance.value
         if 'wannier90_optimal' in bands_outputs:
             data = bands_outputs.wannier90_optimal.output_parameters.get_dict()
@@ -28,8 +28,8 @@ class Wannier90ResultsModel(ResultsModel):
             data = bands_outputs.wannier90.output_parameters.get_dict()
         self.wannier90_outputs = {key: data[key] for key in ['number_wfs', 'Omega_D', 'Omega_I', 'Omega_OD']}
         # Wannier centers/spreads
-        self.wannier_centers_spreads = self.get_wannier_centers_spreads(root)
-        self.omega_is, self.omega_tots = self.get_omega(root)
+        self.wannier_centers_spreads = self.get_wannier_centers_spreads()
+        self.omega_is, self.omega_tots = self.get_omega()
         if 'wannier90_plot' in bands_outputs:
             self.retrieved = bands_outputs.wannier90_plot.retrieved
         elif 'wannier90_optimal' in bands_outputs:
@@ -37,10 +37,10 @@ class Wannier90ResultsModel(ResultsModel):
         else:
             self.retrieved = bands_outputs.wannier90.retrieved
 
-    def get_omega(self, root):
+    def get_omega(self):
         omega_is = []
         omega_tots = []
-        bands_outputs = root.outputs.wannier90.wannier90_bands
+        bands_outputs = self._get_child_outputs().wannier90_bands
         if 'wannier90_optimal' in bands_outputs:
             retrieved = bands_outputs.wannier90_optimal.retrieved
         else:
@@ -56,8 +56,8 @@ class Wannier90ResultsModel(ResultsModel):
                     omega_tots.append(omega_tot)
         return omega_is, omega_tots
 
-    def get_wannier_centers_spreads(self, node):
-        bands_outputs = node.outputs.wannier90.wannier90_bands
+    def get_wannier_centers_spreads(self):
+        bands_outputs = self._get_child_outputs().wannier90_bands
         if 'wannier90_optimal' in bands_outputs:
             outputs = bands_outputs.wannier90_optimal.output_parameters.get_dict()
         else:
