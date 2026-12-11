@@ -18,6 +18,8 @@ from aiidalab_qe.common.infobox import InAppGuide
 # Define a threshold for considering atoms "almost equally distant"
 DISTANCE_THRESHOLD = 0.01
 BAND_DISTANCE_WARNING_MEV = 10.0  # show warning if distance exceeds this threshold (in meV)
+# Wannier bands of the two spin channels: darker than the semi-transparent DFT bands
+WANNIER_BANDS_SPIN_COLORS = {'(↑)': '#8b0000', '(↓)': '#00008b'}
 
 ISOSURFACE_COLOR = {
     'positive': [1.0, 1.0, 0.0, 0.8],
@@ -44,6 +46,11 @@ class Wannier90ResultsPanel(ResultsPanel[Wannier90ResultsModel]):
         # Create and render the bands/PDOS widget
         bands_widget = BandsPdosWidget(model=model)
         bands_widget.render()
+        # The trace settings above apply to both spin channels: give them different colours
+        for trace in model.plot.data:
+            for spin, color in WANNIER_BANDS_SPIN_COLORS.items():
+                if trace.name == f'Wannier-interpolated bands {spin}':
+                    trace.line.color = color
 
         # Yellow warning if bands distance > 10 meV
         bands_distance_warning_widget = ipw.HTML()
