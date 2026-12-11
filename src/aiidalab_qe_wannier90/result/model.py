@@ -14,6 +14,10 @@ class Wannier90ResultsModel(ResultsModel):
     im_re_ratio = tl.List(allow_none=True)
     wannier90_outputs = tl.Dict(allow_none=True)
     retrieved = tl.Instance(orm.FolderData, allow_none=True)
+    # Collinear spin-polarised runs have one set of Wannier90 outputs per spin channel,
+    # with output namespaces ending in '_up' or '_down'; otherwise the suffix is ''.
+    spin_channels = tl.List(tl.Unicode())
+    spin_channel = tl.Unicode('')
 
     _this_process_label = 'QeAppWannier90BandsWorkChain'
 
@@ -22,29 +26,36 @@ class Wannier90ResultsModel(ResultsModel):
         self.structure = outputs.pw_bands.primitive_structure
         bands_outputs = outputs.wannier90_bands
         self.bands_distance = bands_outputs.bands_distance.value
-        if 'wannier90_optimal' in bands_outputs:
-            data = bands_outputs.wannier90_optimal.output_parameters.get_dict()
-        else:
-            data = bands_outputs.wannier90.output_parameters.get_dict()
+        self.spin_channels = ['_up', '_down'] if 'wannier90_up' in bands_outputs else ['']
+        self.select_spin_channel(self.spin_channels[0])
+
+    def select_spin_channel(self, spin_channel):
+        """Load the Wannier90 results of one spin channel ('', '_up' or '_down')."""
+        self.spin_channel = spin_channel
+        bands_outputs = self._get_child_outputs().wannier90_bands
+        data = self._get_wannier90_outputs(
+            bands_outputs, 'wannier90_optimal', 'wannier90'
+        ).output_parameters.get_dict()
         self.wannier90_outputs = {key: data[key] for key in ['number_wfs', 'Omega_D', 'Omega_I', 'Omega_OD']}
         # Wannier centers/spreads
         self.wannier_centers_spreads = self.get_wannier_centers_spreads()
         self.omega_is, self.omega_tots = self.get_omega()
-        if 'wannier90_plot' in bands_outputs:
-            self.retrieved = bands_outputs.wannier90_plot.retrieved
-        elif 'wannier90_optimal' in bands_outputs:
-            self.retrieved = bands_outputs.wannier90_optimal.retrieved
-        else:
-            self.retrieved = bands_outputs.wannier90.retrieved
+        self.retrieved = self._get_wannier90_outputs(
+            bands_outputs, 'wannier90_plot', 'wannier90_optimal', 'wannier90'
+        ).retrieved
+
+    def _get_wannier90_outputs(self, bands_outputs, *names):
+        """Return the outputs of the first of the given Wannier90 runs found for the current spin channel."""
+        for name in names:
+            if f'{name}{self.spin_channel}' in bands_outputs:
+                return bands_outputs[f'{name}{self.spin_channel}']
+        raise KeyError(f'None of {names} found for spin channel {self.spin_channel!r}')
 
     def get_omega(self):
         omega_is = []
         omega_tots = []
         bands_outputs = self._get_child_outputs().wannier90_bands
-        if 'wannier90_optimal' in bands_outputs:
-            retrieved = bands_outputs.wannier90_optimal.retrieved
-        else:
-            retrieved = bands_outputs.wannier90.retrieved
+        retrieved = self._get_wannier90_outputs(bands_outputs, 'wannier90_optimal', 'wannier90').retrieved
         with retrieved.open('aiida.wout') as f:
             lines = f.readlines()
             for line in lines:
@@ -58,10 +69,9 @@ class Wannier90ResultsModel(ResultsModel):
 
     def get_wannier_centers_spreads(self):
         bands_outputs = self._get_child_outputs().wannier90_bands
-        if 'wannier90_optimal' in bands_outputs:
-            outputs = bands_outputs.wannier90_optimal.output_parameters.get_dict()
-        else:
-            outputs = bands_outputs.wannier90.output_parameters.get_dict()
+        outputs = self._get_wannier90_outputs(
+            bands_outputs, 'wannier90_optimal', 'wannier90'
+        ).output_parameters.get_dict()
         columns = [
             {'field': 'id', 'headerName': 'WF', 'editable': False},
             {'field': 'spreads_initial', 'headerName': 'Initial spread (first iteration) (Å2)', 'editable': False, 'width': 130,},
@@ -69,8 +79,8 @@ class Wannier90ResultsModel(ResultsModel):
             {'field': 'centers_final', 'headerName': 'Centers final (Å)', 'editable': False, 'width': 180,},
             {'field': 'centers_initial', 'headerName': 'Centers initial (Å)', 'editable': False, 'width': 180,},
         ]
-        if 'wannier90_plot' in bands_outputs:
-            plot_parameters = bands_outputs.wannier90_plot.output_parameters.get_dict()
+        if f'wannier90_plot{self.spin_channel}' in bands_outputs:
+            plot_parameters = bands_outputs[f'wannier90_plot{self.spin_channel}'].output_parameters.get_dict()
             columns.append({'field': 'im_re_ratio', 'headerName': 'Im_re_ratio', 'editable': False})
         else:
             plot_parameters = None
